@@ -4,6 +4,8 @@
 
 **Eduin Carrillo Navarro** · análisis y redacción asistidos por Claude Code (Opus 5.5) · 7 de diciembre de 2026
 
+[Read in English](README.en.md)
+
 ---
 
 ## Resumen
@@ -145,7 +147,7 @@ La autocompactación automática ahorra tokens, pero **no pasa por el checkpoint
 python scripts/analizar.py --flujo 2026-11-11 --desde 2026-10-09
 ```
 
-Lee `~/.claude/projects` del PC donde se ejecute y regenera `datos/compactaciones.csv`, `datos/periodos.csv` y las figuras. Los CSV de este repositorio no contienen texto de las conversaciones, solo fechas, modelos y conteos de tokens.
+Lee `~/.claude/projects` del PC donde se ejecute y regenera `datos/compactaciones.csv`, `datos/periodos.csv` y las figuras, en español y en inglés (sufijo `_en`). `--solo-figuras` las redibuja desde los CSV sin releer los registros. Los CSV de este repositorio no contienen texto de las conversaciones, solo fechas, modelos y conteos de tokens.
 
 ---
 

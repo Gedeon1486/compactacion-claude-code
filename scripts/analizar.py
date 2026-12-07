@@ -69,9 +69,16 @@ def main():
     ap.add_argument("--flujo", default="2026-11-11")
     ap.add_argument("--desde", default="2026-10-09")
     ap.add_argument("--raiz", default=os.path.expanduser("~/.claude/projects"))
+    ap.add_argument("--solo-figuras", action="store_true",
+                    help="redibuja las figuras (español e inglés) desde los CSV de datos/, sin releer los registros")
     a = ap.parse_args()
     flujo = dt.datetime.fromisoformat(a.flujo).replace(tzinfo=UTC)
     desde = dt.datetime.fromisoformat(a.desde).replace(tzinfo=UTC)
+    if a.solo_figuras:
+        leer_csv = lambda n: list(csv.DictReader(open(os.path.join(AQUI, "datos", n), encoding="utf-8")))
+        for idioma in ("es", "en"):
+            graficar(leer_csv("compactaciones.csv"), leer_csv("periodos.csv"), flujo, desde, idioma)
+        return
     comp, ses = [], []
     for f in sorted(glob.glob(os.path.join(a.raiz, "*", "*.jsonl"))):
         L, ev = leer(f)
@@ -135,43 +142,65 @@ def main():
     for p in per:
         print(p)
 
+    for idioma in ("es", "en"):
+        graficar(comp, per, flujo, desde, idioma)
+
+
+TEXTOS = {
+    "es": {"auto": "Automática", "flujo": "  flujo de compactación (11-nov)", "aviso": "aviso del hook: 250 K",
+           "app": "autocompactación «Automático» de la app (≈ 367 K, visto 7-dic)",
+           "y1": "Contexto al compactar (miles de tokens)",
+           "t1": "¿En qué tamaño de contexto se compactó? (sesiones de este PC)",
+           "barras": ["Antes\n9-oct a 10-nov", "Después\n11-nov a 7-dic"], "y2": "Contexto medio por llamada (K)",
+           "t2": "Cada llamada relee menos contexto", "suf": ""},
+    "en": {"auto": "Automatic", "flujo": "  compaction workflow (Nov 11)", "aviso": "hook warning: 250 K",
+           "app": "app's new default auto-compaction (≈ 367 K, seen Dec 7)",
+           "y1": "Context at compaction (thousand tokens)",
+           "t1": "How large was the context when it was compacted? (sessions on this PC)",
+           "barras": ["Before\nOct 9 – Nov 10", "After\nNov 11 – Dec 7"], "y2": "Mean context per call (K)",
+           "t2": "Each call re-reads less context", "suf": "_en"},
+}
+
+
+def graficar(comp, per, flujo, desde, idioma):
+    """Figuras en español (sin sufijo) o en inglés (sufijo _en)."""
     try:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError:
         return
+    T = TEXTOS[idioma]
     fig, ax = plt.subplots(figsize=(9, 4.6), dpi=150)
-    estilos = {"auto": ("#c0392b", "o", "Automática"), "manual": ("#1f6fb2", "s", "Manual (/compact)")}
+    estilos = {"auto": ("#c0392b", "o", T["auto"]), "manual": ("#1f6fb2", "s", "Manual (/compact)")}
     for trig, (col, mk, lab) in estilos.items():
-        rs = [r for r in comp if r["disparador"] == trig and r["fecha"] >= a.desde]
-        ax.scatter([dt.datetime.strptime(r["fecha"], "%Y-%m-%d %H:%M") for r in rs], [r["antes_K"] for r in rs],
+        rs = [r for r in comp if r["disparador"] == trig and r["fecha"] >= desde.strftime("%Y-%m-%d")]
+        ax.scatter([dt.datetime.strptime(r["fecha"], "%Y-%m-%d %H:%M") for r in rs], [int(r["antes_K"]) for r in rs],
                    c=col, marker=mk, s=38, label=lab, alpha=.85, edgecolors="white", linewidths=.6)
     ax.axvline(flujo.replace(tzinfo=None), color="#444", ls="--", lw=1)
-    ax.text(flujo.replace(tzinfo=None), 1010, "  flujo de compactación (11-nov)", fontsize=8, va="bottom", color="#444")
+    ax.text(flujo.replace(tzinfo=None), 1010, T["flujo"], fontsize=8, va="bottom", color="#444")
     ax.axhline(250, color="#1f6fb2", lw=.8, ls=":")
-    ax.text(desde.replace(tzinfo=None), 255, "aviso del hook: 250 K", fontsize=8, color="#1f6fb2")
+    ax.text(desde.replace(tzinfo=None), 255, T["aviso"], fontsize=8, color="#1f6fb2")
     ax.axhline(367, color="#888", lw=.8, ls=":")
-    ax.text(desde.replace(tzinfo=None), 372, "autocompactación «Automático» de la app (≈ 367 K, visto 7-dic)", fontsize=8, color="#666")
-    ax.set_ylim(0, 1100); ax.set_ylabel("Contexto al compactar (miles de tokens)")
-    ax.set_title("¿En qué tamaño de contexto se compactó? (sesiones de este PC)", fontsize=11, loc="left")
+    ax.text(desde.replace(tzinfo=None), 372, T["app"], fontsize=8, color="#666")
+    ax.set_ylim(0, 1100); ax.set_ylabel(T["y1"])
+    ax.set_title(T["t1"], fontsize=11, loc="left")
     ax.legend(frameon=False, fontsize=8, loc="center right")
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     fig.autofmt_xdate(); fig.tight_layout()
-    fig.savefig(os.path.join(AQUI, "figuras", "compactaciones.png"))
+    fig.savefig(os.path.join(AQUI, "figuras", f"compactaciones{T['suf']}.png"))
 
     fig, ax = plt.subplots(figsize=(6.5, 3.6), dpi=150)
-    et = ["Antes\n9-oct a 10-nov", "Después\n11-nov a 7-dic"]
-    v = [p["ctx_medio_K"] for p in per]
-    b = ax.bar(et, v, color=["#b0b7c3", "#1f6fb2"], width=.55)
+    v = [int(p["ctx_medio_K"]) for p in per]
+    b = ax.bar(T["barras"], v, color=["#b0b7c3", "#1f6fb2"], width=.55)
     for r, x in zip(b, v):
         ax.text(r.get_x() + r.get_width() / 2, x + 8, f"{x} K", ha="center", fontsize=10)
-    ax.set_ylabel("Contexto medio por llamada (K)")
-    ax.set_title("Cada llamada relee menos contexto", fontsize=11, loc="left")
+    ax.set_ylabel(T["y2"])
+    ax.set_title(T["t2"], fontsize=11, loc="left")
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
-    fig.tight_layout(); fig.savefig(os.path.join(AQUI, "figuras", "contexto_medio.png"))
+    fig.tight_layout(); fig.savefig(os.path.join(AQUI, "figuras", f"contexto_medio{T['suf']}.png"))
 
 
 if __name__ == "__main__":
